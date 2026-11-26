@@ -1,0 +1,398 @@
+# Example: Viessmann Vitotronic 150 type KB1 (device ID 2092), protocol KW
+# One heating circuit without mixer, single-stage burner, hot water tank.
+# Addresses from openv/openv issue #418. Tested on 2026-11-26 with ESPHome 2026.11.1.
+# WiFi credentials come from secrets.yaml (wifi_ssid, wifi_password).
+esphome:
+  name: vito-wifi
+  friendly_name: VitoWifi
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://ArtCore7/esphome_vitoconnect@master
+    components: [vitoconnect]
+    refresh: 1d
+
+logger:
+  level: DEBUG
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+captive_portal:
+
+# Optolink UART
+# ESP32 RX = GPIO16
+# ESP32 TX = GPIO17
+# 4800 Baud, 8 Datenbits, EVEN Parity, 2 Stopbits
+uart:
+  - id: uart_vitoconnect
+    rx_pin: GPIO16
+    tx_pin: GPIO17
+    baud_rate: 4800
+    data_bits: 8
+    parity: EVEN
+    stop_bits: 2
+    debug:
+      direction: BOTH
+      dummy_receiver: false
+      after:
+        delimiter: [0x06]
+      sequence:
+        - lambda: UARTDebug::log_hex(direction, bytes, ':');
+
+# Anlage: Vitotronic 150 Typ KB1 (ID 2092), Protokoll KW
+# Nur ein Heizkreis -> "M1" aus den Namen entfernt, Adressen bleiben.
+# Brenner: Weishaupt WL5/1-B H (16,5-40 kW), einstufig.
+vitoconnect:
+  uart_id: uart_vitoconnect
+  protocol: KW
+  # Jede KW-Abfrage dauert ca. 3 s. Bis 26.11.: 24 Datenpunkte, ~72 s pro Zyklus.
+  # Seit 26.11.: 12 Datenpunkte jeden Zyklus (~36 s), 8 mit poll_every: 10
+  # (~alle 10 min) und 14 Zeitprogramme mit poll_every: 60 (~stündlich).
+  # Nach dem Booten werden alle gelesen (~105 s).
+  # Schreibaufträge und ihr Rücklesen haben Vorrang (lokale Erweiterung).
+  update_interval: 60s
+
+# ==================================================================
+# Numerische Sensoren
+# Werte, die in Klartext "übersetzt" werden, laufen als internal: true
+# (unsichtbar in HA) und speisen weiter unten einen text_sensor.
+# ==================================================================
+sensor:
+  # --------------------------------------------------
+  # Temperaturen (sichtbar)
+  # 2 Byte -> Nachkommastelle, 1 Byte -> ganzzahlig
+  # --------------------------------------------------
+
+  - platform: vitoconnect
+    name: "Außentemperatur Viessmann"
+    address: 0x0800
+    length: 2
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: vitoconnect
+    name: "Außentemperatur gedämpft"
+    address: 0x5527
+    length: 2
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: vitoconnect
+    name: "Warmwassertemperatur Ist"
+    address: 0x0804
+    length: 2
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: vitoconnect
+    name: "Kesseltemperatur Ist"
+    address: 0x0802
+    length: 2
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: vitoconnect
+    name: "Kesseltemperatur Soll"
+    address: 0x5502
+    length: 2
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: vitoconnect
+    name: "Speichertemperatur geglättet"
+    address: 0x0812
+    poll_every: 10  # selten benötigt, ca. alle 10 min
+    length: 2
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: vitoconnect
+    name: "Warmwassertemperatur Soll"
+    address: 0x6300
+    poll_every: 10  # selten benötigt, ca. alle 10 min
+    length: 1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+
+  - platform: vitoconnect
+    name: "Raumtemperatur Soll Normal"
+    address: 0x2306
+    poll_every: 10  # selten benötigt, ca. alle 10 min
+    length: 1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+
+  - platform: vitoconnect
+    name: "Raumtemperatur Soll Reduziert"
+    address: 0x2307
+    poll_every: 10  # selten benötigt, ca. alle 10 min
+    length: 1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+
+  # Partytemperatur ist jetzt eine schreibbare "number" (siehe unten).
+
+  # --------------------------------------------------
+  # Brenner (sichtbar)
+  # --------------------------------------------------
+
+  - platform: vitoconnect
+    name: "Brenner Starts"
+    address: 0x088A
+    length: 2
+    state_class: total_increasing
+    accuracy_decimals: 0
+
+  - platform: vitoconnect
+    name: "Brenner Betriebsstunden Stufe 1"
+    address: 0x08A7
+    length: 4
+    unit_of_measurement: "h"
+    device_class: duration
+    state_class: total_increasing
+    accuracy_decimals: 0
+    filters:
+      - multiply: 0.0002777778
+
+  # --------------------------------------------------
+  # Fehlercode (sichtbar, 0 = kein Fehler)
+  # --------------------------------------------------
+
+  - platform: vitoconnect
+    name: "Fehlercode aktuell"
+    address: 0x7507
+    poll_every: 10  # selten benötigt, ca. alle 10 min
+    length: 1
+    accuracy_decimals: 0
+
+  # --------------------------------------------------
+  # Rohwerte für die Klartext-Übersetzung (unsichtbar in HA)
+  # id wird vom text_sensor weiter unten gelesen.
+  # --------------------------------------------------
+
+  - platform: vitoconnect
+    id: raw_betriebsart
+    internal: true
+    address: 0x2301
+    poll_every: 10  # selten benötigt, ca. alle 10 min
+    length: 1
+
+  - platform: vitoconnect
+    id: raw_brenner_stufe
+    internal: true
+    address: 0x551E
+    length: 1
+
+  - platform: vitoconnect
+    id: raw_heizkreispumpe
+    internal: true
+    address: 0x2906
+    length: 1
+
+  - platform: vitoconnect
+    id: raw_speicherladepumpe
+    internal: true
+    address: 0x0845
+    length: 1
+
+  - platform: vitoconnect
+    id: raw_speichervorrang
+    internal: true
+    address: 0x27A2
+    poll_every: 10  # selten benötigt, ca. alle 10 min
+    length: 1
+
+  # Partybetrieb ist jetzt ein schreibbarer "switch" (siehe unten).
+
+  - platform: vitoconnect
+    id: raw_sammelstoerung
+    internal: true
+    address: 0x7579
+    length: 1
+
+# ==================================================================
+# Text-Sensoren: übersetzen die Rohwerte in Klartext.
+# on_value triggert bei jeder Aktualisierung des jeweiligen Rohsensors.
+# ==================================================================
+text_sensor:
+  # Betriebsart (0x2301). Verifiziert für Vitotronic KB1:
+  # 0 = nur Warmwasser, 3 = Heizen + Warmwasser, 5 = Frostschutz/Abschalt.
+  - platform: template
+    name: "Betriebsart"
+    id: txt_betriebsart
+    icon: "mdi:cog"
+
+  # Brenner An/Aus (0x551E: 0 = aus, >=1 = an)
+  - platform: template
+    name: "Brenner Status"
+    id: txt_brenner_status
+    icon: "mdi:fire"
+
+  - platform: template
+    name: "Heizkreispumpe"
+    id: txt_heizkreispumpe
+    icon: "mdi:pump"
+
+  - platform: template
+    name: "Speicherladepumpe"
+    id: txt_speicherladepumpe
+    icon: "mdi:pump"
+
+  - platform: template
+    name: "Speichervorrang"
+    id: txt_speichervorrang
+    icon: "mdi:water-boiler"
+
+  - platform: template
+    name: "Sammelstörung"
+    id: txt_sammelstoerung
+    icon: "mdi:alert"
+
+# ==================================================================
+# Schreibbare Datenpunkte (lokale Erweiterung der Komponente)
+# - Wert wird nicht optimistisch gesetzt: Nach dem ACK der Regelung
+#   wird der Datenpunkt neu gelesen, erst dann aktualisiert sich HA.
+# - Schreiben und Rücklesen haben Vorrang vor der normalen Abfrage
+#   (wenige Sekunden statt bis zu einem Zyklus).
+# - Switches schreiben beim Booten nichts (restore_mode: DISABLED).
+# ==================================================================
+number:
+  - platform: vitoconnect
+    name: "Partytemperatur"
+    address: 0x2308
+    poll_every: 10  # selten benötigt, ca. alle 10 min
+    length: 1
+    min_value: 10
+    max_value: 30
+    step: 1
+    mode: box
+    unit_of_measurement: "°C"
+    device_class: temperature
+    icon: "mdi:thermometer-chevron-up"
+
+switch:
+  - platform: vitoconnect
+    name: "Partybetrieb"
+    address: 0x2303
+    icon: "mdi:party-popper"
+    restore_mode: DISABLED
+
+  # Zirkulationspumpe (0x0846) entfernt am 26.11.2026: Die KB1 bestätigt
+  # den Schreibbefehl, übernimmt ihn aber nicht (Rücklesen weiter 01).
+  # Es ist keine Zirkulationspumpe angeschlossen.
+
+# ==================================================================
+# Zeitprogramme (8 Byte je Wochentag, max. 4 Zeiträume, 10-Minuten-Raster)
+# Anzeige/Eingabe: "05:30-08:00 16:00-22:30" oder "aus".
+# Heizkreis: Zeiträume mit normaler Raumtemperatur, sonst reduziert.
+# Warmwasser: Zeiträume, in denen der Speicher geladen werden darf.
+# Eingaben werden im ESP geprüft (Raster, Reihenfolge), ungültige verworfen.
+# "aus" ist gesperrt (allow_empty: false), damit kein Tag versehentlich
+# ganz ohne Heiz- bzw. Warmwasserzeit geschrieben wird.
+# poll_every: 60 -> ca. einmal pro Stunde lesen.
+# ==================================================================
+text:
+  - { platform: vitoconnect, name: "Zeitprogramm Heizung Mo", address: 0x2000, poll_every: 60, icon: "mdi:calendar-clock" }
+  - { platform: vitoconnect, name: "Zeitprogramm Heizung Di", address: 0x2008, poll_every: 60, icon: "mdi:calendar-clock" }
+  - { platform: vitoconnect, name: "Zeitprogramm Heizung Mi", address: 0x2010, poll_every: 60, icon: "mdi:calendar-clock" }
+  - { platform: vitoconnect, name: "Zeitprogramm Heizung Do", address: 0x2018, poll_every: 60, icon: "mdi:calendar-clock" }
+  - { platform: vitoconnect, name: "Zeitprogramm Heizung Fr", address: 0x2020, poll_every: 60, icon: "mdi:calendar-clock" }
+  - { platform: vitoconnect, name: "Zeitprogramm Heizung Sa", address: 0x2028, poll_every: 60, icon: "mdi:calendar-clock" }
+  - { platform: vitoconnect, name: "Zeitprogramm Heizung So", address: 0x2030, poll_every: 60, icon: "mdi:calendar-clock" }
+  - { platform: vitoconnect, name: "Zeitprogramm Warmwasser Mo", address: 0x2100, poll_every: 60, icon: "mdi:water-boiler" }
+  - { platform: vitoconnect, name: "Zeitprogramm Warmwasser Di", address: 0x2108, poll_every: 60, icon: "mdi:water-boiler" }
+  - { platform: vitoconnect, name: "Zeitprogramm Warmwasser Mi", address: 0x2110, poll_every: 60, icon: "mdi:water-boiler" }
+  - { platform: vitoconnect, name: "Zeitprogramm Warmwasser Do", address: 0x2118, poll_every: 60, icon: "mdi:water-boiler" }
+  - { platform: vitoconnect, name: "Zeitprogramm Warmwasser Fr", address: 0x2120, poll_every: 60, icon: "mdi:water-boiler" }
+  - { platform: vitoconnect, name: "Zeitprogramm Warmwasser Sa", address: 0x2128, poll_every: 60, icon: "mdi:water-boiler" }
+  - { platform: vitoconnect, name: "Zeitprogramm Warmwasser So", address: 0x2130, poll_every: 60, icon: "mdi:water-boiler" }
+
+# ==================================================================
+# Verknüpfung Rohwert -> Text (on_value am jeweiligen Sensor)
+# Hierfür die internen Sensoren oben nochmals mit on_value ergänzen
+# geht nicht nachträglich -> wir nutzen ein globales interval, das
+# die Rohwerte liest und die Texte setzt.
+# ==================================================================
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          // Betriebsart
+          if (id(raw_betriebsart).has_state()) {
+            int v = (int) id(raw_betriebsart).state;
+            std::string s;
+            switch (v) {
+              case 0: s = "Nur Warmwasser"; break;
+              case 3: s = "Heizen + Warmwasser"; break;
+              case 5: s = "Frostschutz"; break;
+              default: s = "Unbekannt (" + std::to_string(v) + ")"; break;
+            }
+            if (id(txt_betriebsart).state != s) id(txt_betriebsart).publish_state(s);
+          }
+          // Brenner An/Aus
+          if (id(raw_brenner_stufe).has_state()) {
+            std::string s = ((int) id(raw_brenner_stufe).state >= 1) ? "An" : "Aus";
+            if (id(txt_brenner_status).state != s) id(txt_brenner_status).publish_state(s);
+          }
+          // Pumpen und Schaltzustände (0 = Aus, sonst An)
+          auto on_off = [](float f) -> std::string {
+            return ((int) f >= 1) ? "An" : "Aus";
+          };
+          if (id(raw_heizkreispumpe).has_state()) {
+            std::string s = on_off(id(raw_heizkreispumpe).state);
+            if (id(txt_heizkreispumpe).state != s) id(txt_heizkreispumpe).publish_state(s);
+          }
+          if (id(raw_speicherladepumpe).has_state()) {
+            std::string s = on_off(id(raw_speicherladepumpe).state);
+            if (id(txt_speicherladepumpe).state != s) id(txt_speicherladepumpe).publish_state(s);
+          }
+          if (id(raw_speichervorrang).has_state()) {
+            std::string s = on_off(id(raw_speichervorrang).state);
+            if (id(txt_speichervorrang).state != s) id(txt_speichervorrang).publish_state(s);
+          }
+          // Sammelstörung (0 = keine Störung, sonst Störung)
+          if (id(raw_sammelstoerung).has_state()) {
+            std::string s = ((int) id(raw_sammelstoerung).state == 0) ? "Keine Störung" : "Störung";
+            if (id(txt_sammelstoerung).state != s) id(txt_sammelstoerung).publish_state(s);
+          }

@@ -3,7 +3,13 @@ import esphome.config_validation as cv
 from esphome.components import sensor
 from esphome.const import CONF_ADDRESS, CONF_LENGTH
 
-from .. import CONF_VITOCONNECT_ID, VitoConnect, vitoconnect_ns
+from .. import (
+    CONF_POLL_EVERY,
+    CONF_VITOCONNECT_ID,
+    POLL_EVERY_SCHEMA,
+    VitoConnect,
+    vitoconnect_ns,
+)
 
 DEPENDENCIES = ["vitoconnect"]
 OPTOLINKSensor = vitoconnect_ns.class_("OPTOLINKSensor", sensor.Sensor)
@@ -13,6 +19,7 @@ CONFIG_SCHEMA = sensor.sensor_schema(OPTOLINKSensor).extend(
         cv.GenerateID(): cv.declare_id(OPTOLINKSensor),
         cv.GenerateID(CONF_VITOCONNECT_ID): cv.use_id(VitoConnect),
         cv.Required(CONF_ADDRESS): cv.uint16_t,
+        cv.Optional(CONF_POLL_EVERY, default=1): POLL_EVERY_SCHEMA,
         cv.Required(CONF_LENGTH): cv.uint8_t,
     }
 )
@@ -26,5 +33,6 @@ async def to_code(config):
     cg.add(var.setLength(config[CONF_LENGTH]))
 
     # Add sensor to component hub (VitoConnect)
+    cg.add(var.setPollEvery(config[CONF_POLL_EVERY]))
     hub = await cg.get_variable(config[CONF_VITOCONNECT_ID])
     cg.add(hub.register_datapoint(var))

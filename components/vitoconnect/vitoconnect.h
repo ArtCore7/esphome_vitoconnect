@@ -55,6 +55,21 @@ class VitoConnect : public uart::UARTDevice, public PollingComponent {
     void onError(std::function<void(uint8_t, Datapoint*)> callback);
 
     /**
+     * @brief Enqueue a write request for a datapoint (local extension).
+     *
+     * The raw bytes are copied, so `data` may go out of scope afterwards.
+     * After the controller acknowledges the write, the datapoint is read
+     * back once, so the entity shows the value the controller really holds.
+     *
+     * @param dp Datapoint to write (address is taken from the datapoint).
+     * @param data Raw bytes in controller byte order (little endian).
+     * @param length Number of bytes, must match the datapoint length.
+     * @return true Request was queued.
+     * @return false Not queued (no optolink, wrong length or queue full).
+     */
+    bool write_datapoint(Datapoint *dp, const uint8_t *data, uint8_t length);
+
+    /**
      * @brief Enqueue a datapoint for writing.
      * 
      * The onData callback will be launched on success.
@@ -72,20 +87,23 @@ class VitoConnect : public uart::UARTDevice, public PollingComponent {
   protected:
 
   private:
-    Optolink* _optolink;
+    Optolink* _optolink{nullptr};
     std::vector<Datapoint*> _datapoints;
     std::string protocol;
     struct CbArg {
-      CbArg(VitoConnect* vw, Datapoint* d) :
+      CbArg(VitoConnect* vw, Datapoint* d, bool w = false) :
         v(vw),
-        dp(d) {}
+        dp(d),
+        is_write(w) {}
       VitoConnect* v;
       Datapoint* dp;
+      bool is_write;  // true: answer is only the write ACK, not a value
     };
     static void _onData(uint8_t* data, uint8_t len, void* arg);
     static void _onError(uint8_t error, void* arg);
 
     std::function<void(uint8_t, Datapoint*)> _onErrorCb;
+    uint32_t _cycle{0};  // polling cycle counter for poll_every
 };
 
 }  // namespace vitoconnect

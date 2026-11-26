@@ -54,14 +54,22 @@ void Optolink::onError(OnErrorArgCallback callback) {
   _onError = callback;
 }
 
-bool Optolink::read(uint16_t address, uint8_t length, void* arg) {
+// Local extension: priority requests (writes and read-backs) go in front of
+// normal polling, but behind already waiting priority requests, so that
+// several writes are sent in the order they were requested.
+static bool is_priority(const OptolinkDP& d) { return d.priority; }
+
+bool Optolink::read(uint16_t address, uint8_t length, void* arg, bool priority) {
   OptolinkDP dp(address, length, false, nullptr, arg);
-  return _queue.push(dp);
+  if (!priority) return _queue.push(dp);
+  dp.priority = true;
+  return _queue.insert_after_matching(dp, is_priority);
 }
 
 bool Optolink::write(uint16_t address, uint8_t length, uint8_t* data, void* arg) {
   OptolinkDP dp(address, length, true, data, arg);
-  return _queue.push(dp);
+  dp.priority = true;
+  return _queue.insert_after_matching(dp, is_priority);
 }
 
 void Optolink::_tryOnData(uint8_t* data, uint8_t len) {

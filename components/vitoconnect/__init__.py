@@ -14,6 +14,10 @@ VitoConnect = vitoconnect_ns.class_("VitoConnect", uart.UARTDevice, cg.PollingCo
 
 CONF_VITOCONNECT_ID = "vitoconnect_id"
 
+# Local extension: read a datapoint only every n-th polling cycle.
+CONF_POLL_EVERY = "poll_every"
+POLL_EVERY_SCHEMA = cv.int_range(min=1, max=1000)
+
 OPTOLINK_PROTOCOL = {
     "P300": "P300",
     "KW": "KW",

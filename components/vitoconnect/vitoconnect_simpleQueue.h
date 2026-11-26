@@ -102,6 +102,52 @@ class SimpleQueue {
   }
 
   /**
+   * @brief Inserts an element directly behind the first element (local extension).
+   *
+   * The first element may be the request that is currently on the wire,
+   * so it is never moved. The new element becomes the next one to be sent.
+   * On an empty queue this behaves like `push()`.
+   *
+   * @param t Element to add.
+   * @return true Element was added.
+   * @return false Queue full.
+   */
+  bool insert_after_front(T t) {
+    return insert_after_matching(t, [](const T&) { return false; });
+  }
+
+  /**
+   * @brief Inserts an element behind the first element and behind all
+   *        directly following elements for which `skip` returns true
+   *        (local extension).
+   *
+   * Used for priority requests: a new priority request is placed behind
+   * already waiting priority requests (FIFO among them), but in front of
+   * normal requests. The first element is never moved because it may be
+   * the request that is currently on the wire.
+   *
+   * @param t Element to add.
+   * @param skip Predicate, true for elements the new one must stay behind.
+   * @return true Element was added.
+   * @return false Queue full.
+   */
+  template <typename Pred>
+  bool insert_after_matching(T t, Pred skip) {
+    if (_count == 0) return push(t);
+    if (_count >= _size) return false;
+    size_t pos = 1;
+    while (pos < _count && skip(_buffer[(_firstPosition + pos) % _size])) ++pos;
+    // Shift logical positions pos..count-1 one step back, starting at the end.
+    for (size_t k = _count; k > pos; --k) {
+      _buffer[(_firstPosition + k) % _size] = _buffer[(_firstPosition + k - 1) % _size];
+    }
+    _buffer[(_firstPosition + pos) % _size] = t;
+    ++_count;
+    _nextPosition = (_nextPosition + 1) % _size;
+    return true;
+  }
+
+  /**
    * @brief Removes the first element from the queue.
    * 
    * This does not call the element's destructor.

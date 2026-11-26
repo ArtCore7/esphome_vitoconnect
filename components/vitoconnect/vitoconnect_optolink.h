@@ -155,7 +155,7 @@ class Optolink {
    * @return true Request was queued successfully.
    * @return false Request could not be added to the queue (queue full?).
    */
-  bool read(uint16_t address, uint8_t length, void* arg = nullptr);
+  bool read(uint16_t address, uint8_t length, void* arg = nullptr, bool priority = false);
 
   /**
    * @brief Write to a datapoint with specified properties

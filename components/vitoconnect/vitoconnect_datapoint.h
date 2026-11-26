@@ -45,6 +45,10 @@ class Datapoint {
   void setLength(uint8_t length) {  this->_length = length; };
   uint8_t getLength() { return this->_length; };
 
+  // Local extension: read only every n-th polling cycle (1 = every cycle).
+  void setPollEvery(uint16_t n) { this->_pollEvery = (n == 0) ? 1 : n; };
+  uint16_t getPollEvery() { return this->_pollEvery; };
+
   static void onData(std::function<void(uint8_t[], uint8_t, Datapoint* dp)> callback);
   void onError(uint8_t, Datapoint* dp);
 
@@ -54,6 +58,7 @@ class Datapoint {
  protected:
   uint16_t _address;
   uint8_t _length;
+  uint16_t _pollEvery{1};
   static std::function<void(uint8_t[], uint8_t, Datapoint* dp)> _stdOnData;
 };
 

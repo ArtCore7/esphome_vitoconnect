@@ -53,10 +53,28 @@ OptolinkDP::OptolinkDP(const OptolinkDP& obj) {
   write = obj.write;
   data = nullptr;
   arg = obj.arg;
+  priority = obj.priority;
   if (write) {
     data = new uint8_t[length];
     memcpy(data, obj.data, length);
   }
+}
+
+OptolinkDP& OptolinkDP::operator=(const OptolinkDP& obj) {
+  if (this == &obj) return *this;
+  uint8_t* newData = nullptr;
+  if (obj.write && obj.data) {
+    newData = new uint8_t[obj.length];
+    memcpy(newData, obj.data, obj.length);
+  }
+  if (data) delete[] data;  // free data of the queue slot that is reused
+  address = obj.address;
+  length = obj.length;
+  write = obj.write;
+  data = newData;
+  arg = obj.arg;
+  priority = obj.priority;
+  return *this;
 }
 
 OptolinkDP::~OptolinkDP() {

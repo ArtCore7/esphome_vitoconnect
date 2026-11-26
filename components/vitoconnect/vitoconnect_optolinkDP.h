@@ -73,6 +73,15 @@ class OptolinkDP {
   OptolinkDP(const OptolinkDP& obj);
 
   /**
+   * @brief Copy assignment with deep copy of the write data (local fix).
+   *
+   * SimpleQueue::push() assigns into its buffer. The implicit operator
+   * copied only the `data` pointer, which was freed right after by the
+   * destructor of the temporary. Writes then sent freed memory.
+   */
+  OptolinkDP& operator=(const OptolinkDP& obj);
+
+  /**
    * @brief Destroy the OptolinkDP object
    * 
    */
@@ -82,6 +91,7 @@ class OptolinkDP {
   bool write;        //!< Mark the dataponit as writeable (true) or not (false)
   uint8_t* data;     //!< Pointer to the (raw) data to be written. Memory is allocated by this class
   void* arg;         //!< Argument to be used on the callback function
+  bool priority{false};  //!< Local extension: queued ahead of normal polling (writes, read-backs)
 };
 
 
