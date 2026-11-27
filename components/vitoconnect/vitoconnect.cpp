@@ -62,7 +62,15 @@ void VitoConnect::register_datapoint(Datapoint *datapoint) {
 }
 
 void VitoConnect::loop() {
-    if (_optolink) _optolink->loop();
+    if (!_optolink) return;
+    _optolink->loop();
+    // Local extension: high frequency loop only while requests are pending.
+    // start()/stop() are idempotent, so calling them every loop is cheap.
+    if (_optolink->queue_size() > 0) {
+      high_freq_.start();
+    } else {
+      high_freq_.stop();
+    }
 }
 
 void VitoConnect::update() {

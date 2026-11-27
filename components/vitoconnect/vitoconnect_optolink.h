@@ -187,6 +187,11 @@ class Optolink {
    */
   virtual void loop() = 0;
 
+  /**
+   * @brief Number of pending requests (reads and writes) in the queue.
+   */
+  size_t queue_size() const { return _queue.size(); }
+
 
  protected:
   void _tryOnData(uint8_t* data, uint8_t len);

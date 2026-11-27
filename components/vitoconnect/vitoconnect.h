@@ -20,6 +20,7 @@
 #pragma once
 
 #include "esphome/core/component.h"
+#include "esphome/core/helpers.h"  // HighFrequencyLoopRequester
 #include "esphome/components/uart/uart.h"
 #include "esphome/components/uart/uart_component.h"
 #include "esphome/components/sensor/sensor.h"
@@ -85,6 +86,11 @@ class VitoConnect : public uart::UARTDevice, public PollingComponent {
     // bool write(D& datapoint, T value);  // NOLINT todo: make it a const ref or pointer?
 
   protected:
+    // Local extension: run loop() without pause while requests are pending.
+    // Since ESPHome 2026.5.0 loop() runs strictly every loop_interval (16 ms).
+    // The KW protocol may only send a follow-up request without waiting for the
+    // next 0x05 sync (~2 s) within 10 ms after the previous answer.
+    HighFrequencyLoopRequester high_freq_;
 
   private:
     Optolink* _optolink{nullptr};
